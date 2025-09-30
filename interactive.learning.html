@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Interactive Learning & Collaboration Platform — Demo</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa6b2;--accent:#6ee7b7;--accent2:#60a5fa}
+    *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071029 0%, #091827 100%);color:#e6eef6}
+    .app{max-width:1100px;margin:18px auto;padding:18px}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#04202a}
+    nav{display:flex;gap:8px}
+    button, .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:inherit;cursor:pointer}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04202a;border:none}
+    .grid{display:grid;gap:12px}
+    .cols-3{grid-template-columns:1fr 360px}
+    .card{background:rgba(255,255,255,0.03);padding:14px;border-radius:12px}
+    .muted{color:var(--muted);font-size:13px}
+    .section-title{font-size:16px;margin-bottom:8px}
+    .list{display:flex;flex-direction:column;gap:8px}
+    input,textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);background:transparent;color:inherit}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+    .content-card{padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+    .small{font-size:13px}
+    .row{display:flex;gap:8px;align-items:center}
+    .avatar{width:40px;height:40px;border-radius:10px;background:#082430;display:flex;align-items:center;justify-content:center}
+    .pad{padding:12px}
+    footer{margin-top:20px;text-align:center;color:var(--muted);font-size:13px}
+    .tags{display:flex;gap:6px;flex-wrap:wrap}
+    .tag{padding:6px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.03);font-size:12px}
+    .leaderboard-row{display:flex;justify-content:space-between;align-items:center}
+    .hidden{display:none}
+    /* responsive */
+    @media (max-width:900px){.cols-3{grid-template-columns:1fr}.app{padding:10px}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo">IL</div>
+        <div>
+          <div style="font-weight:700">Interactive Learn</div>
+          <div class="muted">Learn • Collaborate • Create</div>
+        </div>
+      </div>
+      <nav id="topNav"></nav>
+    </header>
+
+    <main class="grid cols-3" style="margin-top:14px">
+      <section id="mainArea">
+        <!-- dynamic content inserted here -->
+      </section>
+
+      <aside>
+        <div class="card">
+          <div class="section-title">Dashboard</div>
+          <div id="miniDashboard" class="small muted">Not logged in</div>
+          <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0">
+          <div class="section-title">Leaderboard</div>
+          <div id="leaderboard" class="list"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div class="section-title">Quick Actions</div>
+          <div class="list">
+            <button class="btn" onclick="navigate('create')">Create Content</button>
+            <button class="btn" onclick="navigate('forum')">Open Forum</button>
+            <button class="btn" onclick="navigate('groups')">Study Groups</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      Built as a local demo • Open the HTML file in your browser. Data stored in localStorage.
+    </footer>
+  </div>
+
+  <script>
+    /************** Simple local-storage backed "backend" **************/
+    const DB = {
+      usersKey: 'il_users_v1',
+      postsKey: 'il_posts_v1',
+      contentsKey: 'il_contents_v1',
+      groupsKey: 'il_groups_v1',
+      sessionsKey: 'il_session_v1',
+      init(){
+        if(!localStorage.getItem(this.usersKey)){
+          const defaultUsers = [{id: uid(),'name':'Admin','email':'admin@local','password':'admin','role':'mentor','bio':'Platform admin','points':200}];
+          localStorage.setItem(this.usersKey,JSON.stringify(defaultUsers));
+        }
+        if(!localStorage.getItem(this.postsKey)) localStorage.setItem(this.postsKey,JSON.stringify([]));
+        if(!localStorage.getItem(this.contentsKey)) localStorage.setItem(this.contentsKey,JSON.stringify([]));
+        if(!localStorage.getItem(this.groupsKey)) localStorage.setItem(this.groupsKey,JSON.stringify([]));
+      },
+      read(k){return JSON.parse(localStorage.getItem(k)||'null')},
+      write(k,v){localStorage.setItem(k,JSON.stringify(v))}
+    }
+
+    DB.init();
+
+    /*************** Helpers ******************/    
+    function uid(){return 'id_'+Math.random().toString(36).slice(2,9)}
+    function now(){return new Date().toISOString()}
+
+    function getSession(){return JSON.parse(localStorage.getItem(DB.sessionsKey)||'null')}
+    function setSession(user){localStorage.setItem(DB.sessionsKey,JSON.stringify(user))}
+    function clearSession(){localStorage.removeItem(DB.sessionsKey)}
+
+    function getUsers(){return DB.read(DB.usersKey)||[]}
+    function saveUsers(u){DB.write(DB.usersKey,u)}
+    function getPosts(){return DB.read(DB.postsKey)||[]}
+    function savePosts(p){DB.write(DB.postsKey,p)}
+    function getContents(){return DB.read(DB.contentsKey)||[]}
+    function saveContents(c){DB.write(DB.contentsKey,c)}
+    function getGroups(){return DB.read(DB.groupsKey)||[]}
+    function saveGroups(g){DB.write(DB.groupsKey,g)}
+
+    /*************** UI Routing ****************/
+    const mainArea = document.getElementById('mainArea');
+    const topNav = document.getElementById('topNav');
+
+    function renderTopNav(){
+      const s = getSession();
+      topNav.innerHTML = '';
+      if(!s){
+        topNav.innerHTML = `<button class='btn' onclick="navigate('login')">Login</button> <button class='btn btn-primary' onclick="navigate('register')">Register</button>`
+      } else {
+        topNav.innerHTML = `<div class='row'><div class='avatar'>${s.name[0].toUpperCase()}</div><div style='text-align:right'><div style='font-weight:700'>${s.name}</div><div class='muted small'>${s.role}</div></div><div style='width:8px'></div><button class='btn' onclick="navigate('profile')">Profile</button><button class='btn' onclick="logout()">Logout</button></div>`
+      }
+      updateMiniDashboard();
+      renderLeaderboard();
+    }
+
+    function navigate(page){
+      history.replaceState({},'',page);
+      if(page==='login') renderLogin();
+      else if(page==='register') renderRegister();
+      else if(page==='create') renderCreateContent();
+      else if(page==='forum') renderForum();
+      else if(page==='groups') renderGroups();
+      else if(page==='profile') renderProfile();
+      else if(page==='dashboard') renderDashboard();
+      else renderHome();
+    }
+
+    /*************** Pages ******************/
+    function renderHome(){
+      const contents = getContents().slice().reverse();
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Explore Content</div><div class='muted small'>Latest tutorials, articles and video resources</div><div style='height:12px'></div><div class='list' id='contentList'>${contents.map(c=>contentCardHTML(c)).join('')}</div></div><div style='height:12px'></div><div class='card'><div class='section-title'>Forum — recent</div><div id='miniForum' class='list'></div></div>`
+      renderMiniForum();
+    }
+
+    function contentCardHTML(c){
+      return `<div class='content-card' style='display:flex;gap:10px;align-items:flex-start'><div style='flex:1'><div style='font-weight:700'>${escapeHtml(c.title)}</div><div class='muted small'>by ${c.authorName} • ${new Date(c.created).toLocaleString()}</div><div style='margin-top:8px' class='small'>${escapeHtml(c.summary||'')}</div>${c.video?`<div style='margin-top:8px'><iframe width='100%' height='220' src='${safeEmbed(c.video)}' frameborder='0' allowfullscreen></iframe></div>`:''}</div><div style='width:120px;text-align:right'><div class='tag'>${c.type||'article'}</div><div style='height:8px'></div><button class='btn' onclick="openContent('${c.id}')">Open</button></div></div>`
+    }
+
+    function renderMiniForum(){
+      const posts = getPosts().slice(-4).reverse();
+      const el = document.getElementById('miniForum');
+      if(!el) return;
+      el.innerHTML = posts.map(p=>`<div class='content-card'><div style='font-weight:700'>${escapeHtml(p.title)}</div><div class='muted small'>${p.authorName} • ${new Date(p.created).toLocaleString()}</div><div style='margin-top:8px' class='small'>${escapeHtml(p.body).slice(0,140)}${p.body.length>140?'...':''}</div></div>`).join('') || '<div class=muted>Be the first to ask a question.</div>'
+    }
+
+    function renderLogin(){
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Login</div><div class='list'><label>Email</label><input id='loginEmail' placeholder='you@example.com'><label>Password</label><input id='loginPassword' type='password' placeholder='password'><div class='row'><button class='btn btn-primary' onclick='doLogin()'>Login</button><button class='btn' onclick="navigate('register')">Register</button></div><div class='muted small' id='loginMsg'></div></div></div>`
+    }
+
+    function renderRegister(){
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Register</div><div class='list'><label>Name</label><input id='regName' placeholder='Your name'><label>Email</label><input id='regEmail' placeholder='you@example.com'><label>Password</label><input id='regPassword' type='password' placeholder='password'><label>Role</label><select id='regRole'><option value='learner'>Learner</option><option value='mentor'>Mentor</option></select><label>Short bio</label><textarea id='regBio' rows='3' placeholder='I like teaching...'></textarea><div class='row'><button class='btn btn-primary' onclick='doRegister()'>Create account</button><button class='btn' onclick="navigate('login')">Have account?</button></div><div class='muted small' id='regMsg'></div></div></div>`
+    }
+
+    function renderCreateContent(){
+      const s = getSession();
+      if(!s) {navigate('login');return}
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Create Content</div><div class='list'><label>Title</label><input id='cTitle' placeholder='Title'><label>Type</label><select id='cType'><option value='article'>Article</option><option value='tutorial'>Tutorial</option><option value='video'>Video</option></select><label>Summary</label><textarea id='cSummary' rows='4'></textarea><label>Video URL (optional — YouTube share link)</label><input id='cVideo' placeholder='https://youtu.be/...' /><div class='row'><button class='btn btn-primary' onclick='saveContent()'>Publish</button><button class='btn' onclick="navigate('dashboard')">Cancel</button></div><div class='muted small' id='cMsg'></div></div></div>`
+    }
+
+    function renderForum(){
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Discussion Forum / Q&amp;A</div><div class='list'><div id='forumComposer'><label>Title</label><input id='pTitle' placeholder='Short question or topic'><label>Body</label><textarea id='pBody' rows='4'></textarea><div class='row'><button class='btn btn-primary' onclick='createPost()'>Post</button></div></div><div style='height:12px'></div><div id='forumList'></div></div></div>`
+      renderForumList();
+    }
+
+    function renderGroups(){
+      const groups = getGroups();
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Study Groups</div><div class='list'><div id='groupComposer'><label>Group name</label><input id='gName' placeholder='e.g. JS Masters'><label>Description</label><input id='gDesc' placeholder='Short description'><div class='row'><button class='btn btn-primary' onclick='createGroup()'>Create Group</button></div></div><div style='height:12px'></div><div id='groupList' class='list'></div></div></div>`
+      renderGroupList();
+    }
+
+    function renderProfile(){
+      const s = getSession();
+      if(!s){navigate('login');return}
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Your Profile</div><div class='row'><div class='avatar' style='width:84px;height:84px;border-radius:12px;font-size:28px'>${s.name[0].toUpperCase()}</div><div style='flex:1'><div style='font-weight:700;font-size:18px'>${s.name}</div><div class='muted'>${s.role}</div><div style='height:8px'></div><div class='muted small'>Points: <strong>${s.points||0}</strong> • Badges: <span id='badgeList'></span></div></div></div><div style='height:12px'></div><div><label>Bio</label><textarea id='bioField' rows='3'>${escapeHtml(s.bio||'')}</textarea><div style='height:8px'></div><div class='row'><button class='btn btn-primary' onclick='saveProfile()'>Save</button><button class='btn' onclick="navigate('dashboard')">Back</button></div></div></div>`
+      renderBadges();
+    }
+
+    function renderDashboard(){
+      const s = getSession();
+      if(!s){navigate('login');return}
+      const contents = getContents().filter(c=>c.authorId===s.id);
+      const posts = getPosts().filter(p=>p.authorId===s.id);
+      mainArea.innerHTML = `<div class='card'><div class='section-title'>Dashboard</div><div class='muted small'>Track your contributions and achievements</div><div style='height:12px'></div><div class='grid' style='grid-template-columns:1fr 320px;gap:12px'><div class='card'><div style='font-weight:700'>Overview</div><div class='muted small' style='margin-top:8px'>Contributions: <strong>${contents.length}</strong> • Posts: <strong>${posts.length}</strong></div><div style='height:12px'></div><div><canvas id='contribChart' width='600' height='260'></canvas></div></div><div class='card'><div style='font-weight:700'>Achievements</div><div style='height:8px'></div><div id='achList'></div><div style='height:12px'></div><div style='font-weight:700'>Recommended</div><div id='recList' class='muted small'></div></div></div></div>`
+      renderContribChart(contents.length, posts.length);
+      renderAchievements();
+      renderRecommendations();
+    }
+
+    /*************** Actions ******************/
+    function doLogin(){
+      const email = document.getElementById('loginEmail').value.trim();
+      const pass = document.getElementById('loginPassword').value;
+      const users = getUsers();
+      const u = users.find(x=>x.email.toLowerCase()===email.toLowerCase()&& x.password===pass);
+      const msg = document.getElementById('loginMsg');
+      if(!u){msg.textContent='Invalid credentials';msg.style.color='salmon';return}
+      setSession(u); renderTopNav(); navigate('dashboard');
+    }
+
+    function doRegister(){
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const pass = document.getElementById('regPassword').value;
+      const role = document.getElementById('regRole').value;
+      const bio = document.getElementById('regBio').value.trim();
+      const msg = document.getElementById('regMsg');
+      if(!name||!email||!pass){msg.textContent='All fields required';msg.style.color='salmon';return}
+      const users = getUsers();
+      if(users.find(u=>u.email.toLowerCase()===email.toLowerCase())){msg.textContent='Email already exists';msg.style.color='salmon';return}
+      const user = {id:uid(),name, email, password:pass, role, bio, points:0, badges:[]}
+      users.push(user); saveUsers(users); setSession(user); renderTopNav(); navigate('dashboard');
+    }
+
+    function logout(){clearSession();renderTopNav();navigate('');}
+
+    function saveContent(){
+      const s = getSession(); if(!s) return navigate('login');
+      const title = document.getElementById('cTitle').value.trim();
+      const type = document.getElementById('cType').value;
+      const summary = document.getElementById('cSummary').value.trim();
+      const video = document.getElementById('cVideo').value.trim();
+      const msg = document.getElementById('cMsg');
+      if(!title){msg.textContent='Title required';msg.style.color='salmon';return}
+      const contents = getContents();
+      const item = {id:uid(),title,type,summary,video,authorId:s.id,authorName:s.name,created:now()}
+      contents.push(item); saveContents(contents);
+      // reward points
+      awardPoints(s.id,10,'Published content');
+      msg.textContent='Published ✓';msg.style.color='lightgreen';
+      setTimeout(()=>navigate('home'),800);
+    }
+
+    function createPost(){
+      const s = getSession(); if(!s) return navigate('login');
+      const title = document.getElementById('pTitle').value.trim();
+      const body = document.getElementById('pBody').value.trim();
+      if(!title||!body) return alert('title and body required');
+      const posts = getPosts();
+      const p = {id:uid(),title,body,authorId:s.id,authorName:s.name,created:now(),comments:[]}
+      posts.push(p); savePosts(posts);
+      awardPoints(s.id,3,'Asked question');
+      renderForum();
+    }
+
+    function createGroup(){
+      const s = getSession(); if(!s) return navigate('login');
+      const name = document.getElementById('gName').value.trim();
+      const desc = document.getElementById('gDesc').value.trim();
+      if(!name) return alert('group name required');
+      const groups = getGroups();
+      const g = {id:uid(),name,desc,ownerId:s.id,members:[s.id],created:now(),messages:[]}
+      groups.push(g); saveGroups(groups);
+      awardPoints(s.id,5,'Created group');
+      renderGroups();
+    }
+
+    function openContent(id){
+      const c = getContents().find(x=>x.id===id); if(!c) return;
+      mainArea.innerHTML = `<div class='card'><div style='display:flex;justify-content:space-between;align-items:center'><div><div style='font-weight:700'>${escapeHtml(c.title)}</div><div class='muted small'>by ${c.authorName} • ${new Date(c.created).toLocaleString()}</div></div><div><button class='btn' onclick="navigate('dashboard')">Back</button></div></div><div style='height:12px'></div><div class='small'>${escapeHtml(c.summary||'')}</div>${c.video?`<div style='margin-top:12px'><iframe width='100%' height='360' src='${safeEmbed(c.video)}' frameborder='0' allowfullscreen></iframe></div>`:''}<div style='height:12px'></div><div class='muted small'>Tags: <span class='tag'>${c.type}</span></div></div>`
+      // award reading points
+      const s = getSession(); if(s) awardPoints(s.id,1,'Viewed content');
+    }
+
+    function renderForumList(){
+      const posts = getPosts().slice().reverse();
+      const el = document.getElementById('forumList');
+      if(!el) return;
+      el.innerHTML = posts.map(p=>`<div class='content-card'><div style='display:flex;justify-content:space-between;align-items:center'><div><div style='font-weight:700'>${escapeHtml(p.title)}</div><div class='muted small'>${p.authorName} • ${new Date(p.created).toLocaleString()}</div></div><div><button class='btn' onclick="openPost('${p.id}')">Open</button></div></div></div>`).join('')||'<div class=muted>No posts yet</div>'
+    }
+
+    function openPost(id){
+      const p = getPosts().find(x=>x.id===id); if(!p) return;
+      mainArea.innerHTML = `<div class='card'><div style='display:flex;justify-content:space-between;align-items:center'><div><div style='font-weight:700'>${escapeHtml(p.title)}</div><div class='muted small'>${p.authorName} • ${new Date(p.created).toLocaleString()}</div></div><div><button class='btn' onclick="navigate('forum')">Back</button></div></div><div style='height:12px'></div><div class='small'>${escapeHtml(p.body)}</div><div style='height:12px'></div><div class='section-title'>Comments</div><div id='commentList'></div><div style='height:8px'></div><textarea id='commentBody' rows='3' placeholder='Add a comment'></textarea><div style='height:8px'></div><div class='row'><button class='btn btn-primary' onclick="addComment('${p.id}')">Comment</button></div></div>`
+      renderComments(p.id);
+    }
+
+    function addComment(postId){
+      const s = getSession(); if(!s) return navigate('login');
+      const body = document.getElementById('commentBody').value.trim(); if(!body) return;
+      const posts = getPosts();
+      const p = posts.find(x=>x.id===postId);
+      p.comments.push({id:uid(),authorId:s.id,authorName:s.name,body,created:now()});
+      savePosts(posts); renderComments(postId); awardPoints(s.id,2,'Commented');
+    }
+
+    function renderComments(postId){
+      const p = getPosts().find(x=>x.id===postId);
+      const el = document.getElementById('commentList'); if(!el) return;
+      el.innerHTML = p.comments.map(c=>`<div class='content-card'><div style='font-weight:700'>${escapeHtml(c.authorName)} <span class='muted small'>• ${new Date(c.created).toLocaleString()}</span></div><div class='small'>${escapeHtml(c.body)}</div></div>`).join('')||'<div class=muted>No comments</div>'
+    }
+
+    function renderGroupList(){
+      const groups = getGroups();
+      const el = document.getElementById('groupList'); if(!el) return;
+      el.innerHTML = groups.map(g=>`<div class='content-card'><div style='display:flex;justify-content:space-between;align-items:center'><div><div style='font-weight:700'>${escapeHtml(g.name)}</div><div class='muted small'>${escapeHtml(g.desc)}</div></div><div><button class='btn' onclick="openGroup('${g.id}')">Open</button></div></div></div>`).join('')||'<div class=muted>No groups yet</div>'
+    }
+
+    function openGroup(id){
+      const g = getGroups().find(x=>x.id===id); if(!g) return;
+      const s = getSession();
+      mainArea.innerHTML = `<div class='card'><div style='display:flex;justify-content:space-between;align-items:center'><div><div style='font-weight:700'>${escapeHtml(g.name)}</div><div class='muted small'>Created ${new Date(g.created).toLocaleString()}</div></div><div><button class='btn' onclick="navigate('groups')">Back</button></div></div><div style='height:12px'></div><div class='muted small'>Members: ${g.members.length}</div><div style='height:12px'></div><div id='groupMsgList'></div><div style='height:8px'></div><textarea id='groupMsg' rows='2' placeholder='Post a message to the group'></textarea><div style='height:8px'></div><div class='row'><button class='btn btn-primary' onclick="postGroupMessage('${g.id}')">Post</button>${!g.members.includes(s?.id)?`<button class='btn' onclick="joinGroup('${g.id}')">Join</button>`:''}</div></div>`
+      renderGroupMessages(id);
+    }
+
+    function postGroupMessage(groupId){
+      const s = getSession(); if(!s) return navigate('login');
+      const body = document.getElementById('groupMsg').value.trim(); if(!body) return;
+      const groups = getGroups(); const g = groups.find(x=>x.id===groupId);
+      g.messages.push({id:uid(),authorId:s.id,authorName:s.name,body,created:now()}); saveGroups(groups); renderGroupMessages(groupId); awardPoints(s.id,2,'Group post');
+    }
+
+    function renderGroupMessages(groupId){
+      const g = getGroups().find(x=>x.id===groupId); const el = document.getElementById('groupMsgList'); if(!el) return;
+      el.innerHTML = g.messages.slice().reverse().map(m=>`<div class='content-card'><div style='font-weight:700'>${escapeHtml(m.authorName)} <span class='muted small'>• ${new Date(m.created).toLocaleString()}</span></div><div class='small'>${escapeHtml(m.body)}</div></div>`).join('')||'<div class=muted>No messages</div>'
+    }
+
+    function joinGroup(groupId){
+      const s = getSession(); if(!s) return navigate('login');
+      const groups = getGroups(); const g = groups.find(x=>x.id===groupId);
+      if(!g.members.includes(s.id)) g.members.push(s.id); saveGroups(groups); awardPoints(s.id,5,'Joined group'); openGroup(groupId);
+    }
+
+    function saveProfile(){
+      const s = getSession(); if(!s) return navigate('login');
+      const bio = document.getElementById('bioField').value.trim();
+      const users = getUsers(); const u = users.find(x=>x.id===s.id);
+      u.bio = bio; saveUsers(users); setSession(u); renderTopNav(); navigate('profile');
+    }
+
+    /*************** Gamification & Analytics ******************/
+    function awardPoints(userId,points,reason){
+      const users = getUsers(); const u = users.find(x=>x.id===userId);
+      if(!u) return; u.points = (u.points||0)+points;
+      if(u.points>=100 && !(u.badges||[]).includes('Contributor')){u.badges = u.badges||[]; u.badges.push('Contributor')}
+      if(u.points>=200 && !(u.badges||[]).includes('Expert')){u.badges.push('Expert')}
+      saveUsers(users);
+      if(getSession()?.id===userId) setSession(u);
+      renderTopNav(); renderLeaderboard();
+    }
+
+    function renderLeaderboard(){
+      const users = getUsers().slice().sort((a,b)=>b.points-(a.points||0)).slice(0,6);
+      const el = document.getElementById('leaderboard'); if(!el) return;
+      el.innerHTML = users.map(u=>`<div class='leaderboard-row'><div><strong>${escapeHtml(u.name)}</strong><div class='muted small'>${u.role}</div></div><div>${u.points||0} pts</div></div>`).join('');
+    }
+
+    function renderBadges(){
+      const s = getSession(); if(!s) return; const el = document.getElementById('badgeList'); el.innerHTML = (s.badges||[]).map(b=>`<span class='tag'>${b}</span>`).join(' ');
+    }
+
+    function updateMiniDashboard(){
+      const el = document.getElementById('miniDashboard'); const s = getSession(); if(!el) return;
+      if(!s) el.innerHTML = 'Not logged in'; else el.innerHTML = `<div style='font-weight:700'>${s.name}</div><div class='muted small'>${s.role} • ${s.points||0} pts</div>`
+    }
+
+    function renderContribChart(contentsCount, postsCount){
+      const c = document.getElementById('contribChart'); if(!c) return; const ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+      // simple bar chart
+      const max = Math.max(contentsCount,postsCount,1);
+      // draw axes
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(40,20,2,c.height-50);
+      ctx.fillRect(40,c.height-30,c.width-60,2);
+      // bars
+      const w = 120; const x1=80; const x2=220;
+      ctx.fillStyle='rgba(110,231,183,0.9)'; ctx.fillRect(x1,c.height-30 - (contentsCount/max)*(c.height-80),w, (contentsCount/max)*(c.height-80));
+      ctx.fillStyle='rgba(96,165,250,0.9)'; ctx.fillRect(x2,c.height-30 - (postsCount/max)*(c.height-80),w, (postsCount/max)*(c.height-80));
+      ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.fillText('Contents', x1+20, c.height-8);
+      ctx.fillText('Posts', x2+50, c.height-8);
+    }
+
+    function renderAchievements(){
+      const s = getSession(); if(!s) return; const el = document.getElementById('achList'); if(!el) return;
+      const badges = s.badges||[]; el.innerHTML = badges.length? badges.map(b=>`<div class='tag'>${b}</div>`).join(' '): '<div class=muted>No achievements yet</div>';
+    }
+
+    function renderRecommendations(){
+      const rec = getContents().slice(-3).reverse(); const el = document.getElementById('recList'); if(!el) return; el.innerHTML = rec.map(r=>`<div style='margin-bottom:6px'><div style='font-weight:700'>${escapeHtml(r.title)}</div><div class='muted small'>by ${r.authorName}</div></div>`).join('')||'<div class=muted>No recommendations</div>'
+    }
+
+    /*************** Utilities ******************/
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;" })[c]); }
+    function safeEmbed(url){ if(!url) return '';
+      // make a basic youtube embed from spotify or youtu.be or youtube link
+      try{
+        if(url.includes('youtube')||url.includes('youtu.be')){
+          const id = url.split('v=')[1] ? url.split('v=')[1].split('&')[0] : url.split('/').pop();
+          return 'https://www.youtube.com/embed/'+id;
+        }
+      }catch(e){}
+      // fallback: return url directly but browsers may block
+      return url;
+    }
+
+    /*************** Boot ******************/
+    renderTopNav(); navigate('');
+
+    // expose small functions for buttons
+    window.navigate = navigate; window.doLogin=doLogin; window.doRegister=doRegister; window.logout=logout; window.saveContent=saveContent; window.createPost=createPost; window.openContent=openContent; window.openPost=openPost; window.addComment=addComment; window.createGroup=createGroup; window.openGroup=openGroup; window.postGroupMessage=postGroupMessage; window.joinGroup=joinGroup; window.saveProfile=saveProfile;
+  </script>
+</body>
+</html>
+
